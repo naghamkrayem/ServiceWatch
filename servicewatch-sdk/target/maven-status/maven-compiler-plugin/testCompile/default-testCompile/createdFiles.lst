@@ -1,0 +1,7 @@
+com\example\service_watchproject\sdk\SdkQueueOverflowTest.class
+com\example\service_watchproject\sdk\SdkSlowCollectorTest.class
+com\example\service_watchproject\sdk\SdkShutdownTest.class
+com\example\service_watchproject\sdk\HealthListenerShutdownTest.class
+com\example\service_watchproject\sdk\SdkSerializationAndQueueTest.class
+com\example\service_watchproject\app\SdkTestRunner.class
+com\example\service_watchproject\sdk\SdkOfflineCollectorTest.class

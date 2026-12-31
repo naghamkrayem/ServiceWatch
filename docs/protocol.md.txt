@@ -1,0 +1,130 @@
+# ServiceWatch — TCP Communication Protocol
+
+**Version:** 1.0.0  
+**Transport:** TCP  
+**Encoding:** UTF-8  
+**Message format:** JSON
+
+## 1. Protocol Overview
+
+ServiceWatch uses a lightweight TCP protocol for communication between the central monitoring system and independent desktop applications.
+
+Each TCP connection carries one JSON request and one JSON response before being closed. Every message is terminated by a newline character.
+
+## 2. Network Configuration
+
+| Component | Default host | Default port |
+|---|---|---|
+| Central Log Collector | localhost | 9000 |
+| Sales Health Listener | localhost | 9001 |
+| Stock Health Listener | localhost | 9002 |
+
+## 3. Supported Message Types
+
+| Type | Sender | Purpose |
+|---|---|---|
+| LOG | SDK | Send an application log |
+| ACK | Collector | Confirm successful log storage |
+| ERROR | Receiver | Report an invalid request or processing failure |
+| PING | Central Monitor | Check application availability |
+| PONG | SDK Health Listener | Confirm application availability |
+
+## 4. LOG Message
+
+```json
+{
+    "type": "LOG",
+    "serviceId": "sales",
+    "timestamp": "2026-11-30T10:00:00Z",
+    "severity": "INFO",
+    "message": "Sale completed successfully"
+}
+```
+
+| Field | Data type | Description |
+|---|---|---|
+| type | String | Must be LOG |
+| serviceId | String | Unique registered application identifier |
+| timestamp | String | ISO 8601 event timestamp in UTC |
+| severity | String | DEBUG, INFO, WARN or ERROR |
+| message | String | Description of the application event |
+
+The collector validates the message and verifies that its service ID is registered before storing it in the database.
+
+## 5. ACK Message
+
+```json
+{"type":"ACK"}
+```
+
+The collector returns ACK after successfully storing a valid log in the database.
+
+## 6. ERROR Message
+
+```json
+{"type":"ERROR","message":"Invalid service ID"}
+```
+
+An ERROR response may occur because of:
+
+- Invalid JSON format.
+- Missing required fields.
+- Unsupported message type.
+- Invalid severity or timestamp.
+- Unregistered service ID.
+- Database processing failure.
+
+The message field describes the reason for rejection.
+
+## 7. PING Message
+
+```json
+{"type":"PING"}
+```
+
+The central monitor periodically sends this request to the registered application's health listener.
+
+## 8. PONG Message
+
+```json
+{"type":"PONG","serviceId":"sales"}
+```
+
+The central monitor verifies that the returned service ID matches the expected application identifier.
+
+## 9. Health Status Interpretation
+
+| Status | Condition |
+|---|---|
+| UNKNOWN | No health-check result is available |
+| UP | Valid PONG with the matching service ID |
+| DOWN | Connection failure, timeout or invalid response |
+
+Disabled monitoring is displayed as DISABLED in the dashboard.
+
+## 10. Communication Rules
+
+- All messages use UTF-8 encoding.
+- Each JSON message occupies one line.
+- Each connection carries one request and one response.
+- Embedded newline characters are escaped during SDK serialization.
+- Connections are closed after communication.
+- Network operations execute in background threads.
+- Connection and read timeouts are configurable.
+
+The formatted LOG example above is expanded for readability. Actual transmitted messages occupy a single line.
+
+## 11. Failure Handling
+
+The SDK uses a bounded, thread-safe queue for pending logs.
+
+When the collector is unavailable, connection and read failures are retried using a configurable reconnect delay. When the queue reaches its capacity, additional logs are rejected and reported.
+
+Logs explicitly rejected by the collector are not retried. Pending records may be discarded during shutdown.
+
+Guaranteed delivery and exactly-once delivery are not supported. Retrying after an uncertain response may produce duplicate records.
+
+---
+
+ServiceWatch — Object-Oriented Programming II  
+Antonine University | Academic Year 2026–2027

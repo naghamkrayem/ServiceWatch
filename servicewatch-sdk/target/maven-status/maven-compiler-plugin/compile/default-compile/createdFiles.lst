@@ -1,0 +1,8 @@
+com\example\service_watchproject\protocol\LogMessage.class
+com\example\service_watchproject\protocol\sdk\ServiceWatchClient.class
+com\example\service_watchproject\protocol\LogSeverity.class
+com\example\service_watchproject\sdk\HealthListenerServer.class
+com\example\service_watchproject\protocol\sdk\ServiceWatchConfig.class
+com\example\service_watchproject\protocol\sdk\ServiceWatchLogger.class
+com\example\service_watchproject\protocol\sdk\BoundedLogQueue.class
+com\example\service_watchproject\protocol\MessageType.class

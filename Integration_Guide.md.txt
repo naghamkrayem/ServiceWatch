@@ -1,0 +1,230 @@
+# ServiceWatch — SDK Integration Guide
+
+## 1. Purpose
+
+The ServiceWatch SDK is a reusable Java library that allows desktop applications to send structured logs to a centralized monitoring system and respond to periodic health checks.
+
+The SDK separates network communication from application business logic, allowing the host application to remain responsive.
+
+## 2. Adding the SDK
+
+Build and install the SDK using Maven:
+
+```powershell
+.\mvnw.cmd clean install
+```
+
+Add the following dependency to the host application's `pom.xml`:
+
+```xml
+<dependency>
+    <groupId>com.example</groupId>
+    <artifactId>servicewatch-sdk</artifactId>
+    <version>1.0.0</version>
+</dependency>
+```
+
+## 3. Registering an Application
+
+Before sending logs, register the application through the central dashboard.
+
+Provide:
+
+- A unique service ID.
+- Application name.
+- Host address.
+- Health listener port.
+
+The service ID must match the ID configured in the SDK.
+
+## 4. Initializing the SDK
+
+```java
+import com.example.service_watchproject.protocol.sdk.ServiceWatchConfig;
+import com.example.service_watchproject.protocol.sdk.ServiceWatchLogger;
+import com.example.service_watchproject.sdk.HealthListenerServer;
+```
+
+Create the logger:
+
+```java
+ServiceWatchConfig config =
+        new ServiceWatchConfig(
+                "sales", "localhost", 9000
+        );
+
+ServiceWatchLogger logger =
+        new ServiceWatchLogger(config);
+```
+
+## 5. Generating Logs
+
+```java
+logger.info("Sale completed successfully");
+
+logger.warn("Transaction processing delayed");
+
+logger.error("Payment processing failed");
+
+logger.log("DEBUG", "Debug information");
+```
+
+Each method creates a timestamped JSON log and attempts to add it to the bounded queue.
+
+The returned boolean indicates whether the record was accepted into the queue, not whether the collector has acknowledged its delivery.
+
+## 6. Starting the Health Listener
+
+```java
+HealthListenerServer healthServer =
+        new HealthListenerServer(9001, "sales");
+
+Thread healthThread = new Thread(() -> {
+    try {
+        healthServer.start();
+    } catch (java.io.IOException e) {
+        System.err.println(e.getMessage());
+    }
+});
+
+healthThread.setDaemon(true);
+healthThread.start();
+```
+
+The health listener responds to requests from the central monitoring system.
+
+Each application must use a distinct health listener port.
+
+## 7. SDK Configuration
+
+| Parameter | Default or example |
+|---|---|
+| Service ID | sales |
+| Collector host | localhost |
+| Collector port | 9000 |
+| Queue capacity | 100 |
+| Connection timeout | 3000 ms |
+| Read timeout | 3000 ms |
+| Reconnect delay | 1000 ms |
+| Sales health port | 9001 |
+| Stock health port | 9002 |
+
+The SDK configuration constructor supports customization of queue capacity, connection timeout, read timeout and reconnect delay.
+
+## 8. Central Monitor Configuration
+
+The `monitor.properties` file provides the following default settings:
+
+```properties
+collector.port=9000
+
+health.default.host=localhost
+health.sales.port=9001
+health.stock.port=9002
+
+health.timeout.ms=1500
+health.interval.ms=5000
+
+ui.refresh.interval.ms=5000
+```
+
+Restart the central monitor after modifying these settings.
+
+When changing ports, update the corresponding application configuration and existing database registrations where necessary.
+
+## 9. TCP Communication Protocol
+
+ServiceWatch uses one UTF-8 JSON request and one JSON reply per TCP connection. Each message is terminated by a newline.
+
+### LOG Request
+
+```json
+{"type":"LOG","serviceId":"sales","timestamp":"2026-11-30T08:00:00Z","severity":"INFO","message":"Sale completed"}
+```
+
+### Successful Response
+
+```json
+{"type":"ACK"}
+```
+
+### Error Response
+
+```json
+{"type":"ERROR","message":"Invalid or unregistered serviceId"}
+```
+
+### Health Check Request
+
+```json
+{"type":"PING"}
+```
+
+### Health Check Response
+
+```json
+{"type":"PONG","serviceId":"sales"}
+```
+
+## 10. Thread Responsibilities
+
+| Thread | Responsibility |
+|---|---|
+| JavaFX Application Thread | User interaction and graphical updates |
+| SDK Sender Thread | Queue consumption and log transmission |
+| Health Listener Thread | Accept incoming health-check connections |
+| Collector Workers | Validate and process incoming logs |
+| Health Monitoring Workers | Perform periodic application checks |
+| JavaFX Background Tasks | Execute database queries and updates |
+
+## 11. Queue and Failure Policies
+
+**Queue management:** The SDK uses an `ArrayBlockingQueue` to store pending log records. When the queue is full, new records are rejected and the dropped-record counter is incremented.
+
+**Collector unavailability:** The SDK retries connection and read failures in the background using a configurable reconnect delay. The application remains operational.
+
+**Collector rejection:** An ERROR response is reported, and the rejected record is not retried.
+
+**Delivery limitations:** Logs are stored temporarily in memory. Delivery is not guaranteed during shutdown or prolonged outages. Retrying after an uncertain response may result in duplicate records.
+
+## 12. Health Statuses
+
+| Status | Meaning |
+|---|---|
+| UNKNOWN | No health-check result is available |
+| UP | A valid PONG with the matching service ID was received |
+| DOWN | Connection failure, timeout or invalid response |
+| DISABLED | Monitoring is disabled in the dashboard |
+
+An UP status confirms that the SDK health listener responds. It does not guarantee that all application business functions are operating correctly.
+
+## 13. Clean Shutdown
+
+When the host application closes, release SDK resources:
+
+```java
+logger.close();
+healthServer.stop();
+healthThread.join(1000);
+```
+
+The logger stops accepting new records, closes its active socket, interrupts its sender thread and waits for a maximum of three seconds for that thread.
+
+Remaining queued logs are discarded and reported.
+
+The health listener closes its listening and tracked client sockets and shuts down its worker pool.
+
+## 14. Integration Verification
+
+A successful integration should demonstrate:
+
+- The registered application appears in the dashboard.
+- INFO, WARN and ERROR logs are collected and stored.
+- The application transitions between UP and DOWN correctly.
+- The application remains responsive during collector outages.
+- Logging resumes after the collector becomes available.
+- Network resources are released during shutdown.
+
+---
+
+**ServiceWatch SDK | Version 1.0.0**
